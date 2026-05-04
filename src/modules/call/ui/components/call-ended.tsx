@@ -1,8 +1,14 @@
+"use client";
 import Link from "next/link";
+import { authClient } from "@/lib/auth-client";
 
 import { Button } from "@/components/ui/button";
 
 export const CallEnded = () => {
+  const { data: session } = authClient.useSession();
+  const user = session?.user as { role?: string } | undefined;
+  const role = user?.role || "participant";
+
   return (
     <div className="flex flex-col items-center justify-center h-full bg-radial from-sidebar-accent to-sidebar">
       <div className="py-4 px-8 flex flex-1 items-center justify-center">
@@ -12,7 +18,9 @@ export const CallEnded = () => {
             <p className="text-sm">Summary will appear in a few minutes.</p>
           </div>
           <Button asChild>
-            <Link href="/meetings">Back to meetings</Link>
+            <Link href={role === "recruiter" ? "/interviews" : "/meetings"}>
+              Back to {role === "recruiter" ? "Interviews" : "Meetings"}
+            </Link>
           </Button>
         </div>
       </div>

@@ -30,7 +30,6 @@ const nextConfig: NextConfig = {
       "@radix-ui/react-toggle",
       "@radix-ui/react-toggle-group",
       "@radix-ui/react-tooltip",
-      "framer-motion"
     ],
   },
   // Bundle analyzer or other optimizations can be added here

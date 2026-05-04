@@ -10,9 +10,13 @@ import { CallConnect } from "./call-connect";
 interface Props {
   meetingId: string;
   meetingName: string;
+  isHost?: boolean;
+  autoJoin?: boolean;
+  sharedStream?: MediaStream | null;
+  onJoined?: () => void;
 };
 
-export const CallProvider = ({ meetingId, meetingName }: Props) => {
+export const CallProvider = ({ meetingId, meetingName, isHost = false, autoJoin = false, sharedStream, onJoined }: Props) => {
   const { data, isPending } = authClient.useSession();
 
   if (!data || isPending) {
@@ -27,12 +31,16 @@ export const CallProvider = ({ meetingId, meetingName }: Props) => {
     <CallConnect
       meetingId={meetingId}
       meetingName={meetingName}
+      isHost={isHost}
+      autoJoin={autoJoin}
+      sharedStream={sharedStream}
       userId={data.user.id}
       userName={data.user.name}
       userImage={
         data.user.image ??
         generateAvatarUri({ seed: data.user.name, variant: "initials" })
       }
+      onJoined={onJoined}
     />
   );
 };

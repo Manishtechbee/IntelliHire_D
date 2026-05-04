@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { OctagonAlertIcon } from "lucide-react";
 import { FaGithub, FaGoogle } from "react-icons/fa";
 import { zodResolver } from "@hookform/resolvers/zod";
+import Image from "next/image";
 
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
@@ -30,10 +31,10 @@ const formSchema = z.object({
   confirmPassword: z.string().min(1, { message: "Password is required" }),
   role: z.enum(["recruiter", "participant"], { required_error: "Role is required" }),
 })
-.refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ["confirmPassword"],
-});
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords don't match",
+    path: ["confirmPassword"],
+  });
 
 export const SignUpView = () => {
   const router = useRouter();
@@ -63,7 +64,7 @@ export const SignUpView = () => {
         password: data.password,
         role: data.role,
         callbackURL: "/",
-      } as any,
+      } as { name: string; email: string; password: string; role: string; callbackURL: string },
       {
         onSuccess: () => {
           setPending(false);
@@ -198,7 +199,7 @@ export const SignUpView = () => {
                       <FormItem>
                         <FormLabel>I am a...</FormLabel>
                         <FormControl>
-                          <select 
+                          <select
                             {...field}
                             className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
                           >
@@ -260,7 +261,7 @@ export const SignUpView = () => {
           </Form>
 
           <div className="bg-radial from-sidebar-accent to-sidebar relative hidden md:flex flex-col gap-y-4 items-center justify-center">
-            <img src="/logo.svg" alt="Image" className="h-[92px] w-[92px]" />
+            <Image src="/logo.svg" alt="Image" width={92} height={92} className="h-[92px] w-[92px]" />
             <p className="text-2xl font-semibold text-white">
               IntelliHire
             </p>

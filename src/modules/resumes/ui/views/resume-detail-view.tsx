@@ -13,14 +13,12 @@ import {
   TargetIcon,
   TrendingUpIcon,
   LayoutDashboardIcon,
-  ExternalLinkIcon,
-  DownloadIcon,
-  XIcon,
   Loader2Icon,
   Maximize2Icon
 } from "lucide-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
+import Image from "next/image";
 import { ResponsiveContainer, PieChart, Pie, Cell, Label } from "recharts";
 import { jsPDF } from "jspdf";
 import { useState } from "react";
@@ -97,7 +95,7 @@ const ScoreRadial = ({ score }: { score: number }) => {
             ))}
             <Label
               content={({ viewBox }) => {
-                const { cx, cy } = viewBox as any;
+                const { cx, cy } = viewBox as { cx: number; cy: number };
                 return (
                   <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle">
                     <tspan x={cx} y={cy - 5} className="text-4xl font-bold fill-foreground">
@@ -129,13 +127,13 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
     const toastId = toast.loading("AI is strategically optimizing your resume content using Puter AI...");
 
     try {
-      // @ts-ignore
+      // @ts-expect-error - puter on window
       if (!window.puter) {
         throw new Error("Puter AI is not initialized. Please refresh the page.");
       }
 
       // Construct the content array
-      const content: any[] = [
+      const content: { type: string; text?: string; image_url?: { url: string } }[] = [
         {
           type: "text",
           text: OPTIMIZATION_INSTRUCTIONS({ 
@@ -155,7 +153,7 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
         });
       }
 
-      // @ts-ignore
+      // @ts-expect-error - puter on window
       const response = await window.puter.ai.chat(
         [
           {
@@ -202,9 +200,9 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
 
       doc.save(`Optimized_Resume_${id}.pdf`);
       toast.success("Resume optimized and downloaded!", { id: toastId });
-    } catch (error: any) {
-      console.error("Puter Optimization Error:", error);
-      toast.error(error.message || "Failed to optimize resume.", { id: toastId });
+    } catch (err: unknown) {
+      console.error("Puter Optimization Error:", err);
+      toast.error(err instanceof Error ? err.message : "Failed to optimize resume.", { id: toastId });
     } finally {
       setIsOptimizing(false);
     }
@@ -226,7 +224,7 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
   let feedbackData: FeedbackData;
   try {
     feedbackData = JSON.parse(resume.feedback);
-  } catch (e) {
+  } catch {
     feedbackData = { 
       overallScore: 0,
       ATS: { score: 0, tips: [] },
@@ -390,10 +388,13 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
                       </DialogHeader>
                       <div className="flex-1 w-full h-full overflow-auto p-8 flex justify-center bg-zinc-900">
                         {resume.imageBase64 && (
-                          <img 
+                          <Image 
                             src={resume.imageBase64} 
                             alt="Resume Full Preview" 
+                            width={1200}
+                            height={1600}
                             className="max-w-full h-auto shadow-2xl rounded-sm border border-zinc-700"
+                            unoptimized
                           />
                         )}
                       </div>
@@ -405,10 +406,13 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
                     <Dialog>
                       <DialogTrigger asChild>
                         <div className="relative w-full h-full group/preview cursor-pointer">
-                          <img 
+                          <Image 
                             src={resume.imageBase64} 
                             alt="Resume" 
+                            width={300}
+                            height={420}
                             className="w-full h-full object-cover group-hover/preview:scale-[1.02] transition-transform duration-700"
+                            unoptimized
                           />
                           <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover/preview:opacity-100 transition-opacity backdrop-blur-[2px]">
                             <div className="bg-white text-black text-[10px] font-black px-4 py-2 rounded-full flex items-center gap-2 shadow-xl translate-y-2 group-hover/preview:translate-y-0 transition-transform">
@@ -426,10 +430,13 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
                           </DialogTitle>
                         </DialogHeader>
                         <div className="flex-1 w-full h-full overflow-auto p-8 flex justify-center bg-zinc-900">
-                          <img 
+                          <Image 
                             src={resume.imageBase64} 
                             alt="Resume Full Preview" 
+                            width={1200}
+                            height={1600}
                             className="max-w-full h-auto shadow-2xl rounded-sm border border-zinc-700"
+                            unoptimized
                           />
                         </div>
                       </DialogContent>

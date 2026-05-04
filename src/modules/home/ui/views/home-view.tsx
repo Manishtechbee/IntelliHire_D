@@ -11,9 +11,7 @@ import {
   SparklesIcon,
   ShieldCheckIcon,
   ZapIcon,
-  BrainCircuitIcon,
   CheckCircle2Icon,
-  StarIcon,
   GithubIcon,
   TwitterIcon,
   LinkedinIcon
@@ -48,7 +46,7 @@ const Editor = dynamic(() => import("@monaco-editor/react"), {
 
 export const HomeView = () => {
   const { data: session } = authClient.useSession();
-  const user = session?.user as any;
+  const user = session?.user as { role?: string } | undefined;
   const role = user?.role;
   const targetRef = useRef<HTMLDivElement>(null);
 

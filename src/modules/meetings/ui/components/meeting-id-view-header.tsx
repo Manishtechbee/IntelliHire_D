@@ -1,6 +1,8 @@
+"use client";
 import Link from "next/link";
 import { ChevronRightIcon, TrashIcon, PencilIcon, MoreVerticalIcon } from "lucide-react";
 
+import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -29,14 +31,18 @@ export const MeetingIdViewHeader = ({
   onEdit,
   onRemove
 }: Props) => {
+  const { data: session } = authClient.useSession();
+  const user = session?.user as { role?: string } | undefined;
+  const isRecruiter = user?.role === "recruiter";
+
   return (
     <div className="flex items-center justify-between">
       <Breadcrumb>
         <BreadcrumbList>
           <BreadcrumbItem>
             <BreadcrumbLink asChild className="font-medium text-xl">
-              <Link href="/meetings">
-                My Meetings
+              <Link href={isRecruiter ? "/interviews" : "/meetings"}>
+                {isRecruiter ? "Interviews" : "My Meetings"}
               </Link>
             </BreadcrumbLink>
           </BreadcrumbItem>

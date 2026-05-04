@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import { toast } from "sonner";
-import { FileIcon, UploadCloudIcon, Loader2Icon, CheckCircle2Icon } from "lucide-react";
+import { UploadCloudIcon, Loader2Icon, CheckCircle2Icon } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useTRPC } from "@/trpc/client";
@@ -73,12 +73,12 @@ export const ResumeUploadView = () => {
       setStatusText("Analyzing your resume with AI...");
       console.log("Image Base64 Start:", base64.substring(0, 50));
       
-      // @ts-ignore
+      // @ts-expect-error - puter on window
       if (!window.puter) {
         throw new Error("Puter AI is not initialized. Please refresh the page.");
       }
 
-      // @ts-ignore
+      // @ts-expect-error - puter on window
       const response = await window.puter.ai.chat(
         [
           {

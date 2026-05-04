@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { Code2Icon, ChevronRightIcon } from "lucide-react";
 import { PROBLEMS } from "../../constants/problems";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
 export const CodeEditorView = () => {

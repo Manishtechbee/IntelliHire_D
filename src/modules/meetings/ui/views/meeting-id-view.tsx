@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 
+import { authClient } from "@/lib/auth-client";
 import { useTRPC } from "@/trpc/client";
 import { useConfirm } from "@/hooks/use-confirm";
 import { ErrorState } from "@/components/error-state";
@@ -25,6 +26,9 @@ export const MeetingIdView = ({ meetingId }: Props) => {
   const trpc = useTRPC();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { data: session } = authClient.useSession();
+  const user = session?.user as { role?: string } | undefined;
+  const role = user?.role || "participant";
 
   const [updateMeetingDialogOpen, setUpdateMeetingDialogOpen] = useState(false);
 
@@ -44,7 +48,7 @@ export const MeetingIdView = ({ meetingId }: Props) => {
         await queryClient.invalidateQueries(
           trpc.premium.getFreeUsage.queryOptions(),
         );
-        router.push("/meetings");
+        router.push(role === "recruiter" ? "/interviews" : "/meetings");
       },
     }),
   );

@@ -8,7 +8,7 @@ import { db } from "@/db";
 import { agents, meetings, user } from "@/db/schema";
 import { generateAvatarUri } from "@/lib/avatar";
 import { streamVideo } from "@/lib/stream-video";
-import { createTRPCRouter, premiumProcedure, protectedProcedure } from "@/trpc/init";
+import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE_SIZE } from "@/constants";
 
 import { MeetingStatus, StreamTranscriptItem } from "../types";
@@ -128,15 +128,47 @@ export const meetingsRouter = createTRPCRouter({
         throw new TRPCError({ code: "NOT_FOUND", message: "Meeting not found" });
       }
 
-      // If the user is the host, mark host_joined as true
+      // If the user is the host, mark host_joined as true and set status to active
       if (meeting.userId === ctx.auth.user.id) {
         await db
           .update(meetings)
-          .set({ hostJoined: true })
+          .set({
+            hostJoined: true,
+            status: meeting.status === "upcoming" ? "active" : meeting.status,
+            startedAt: meeting.startedAt ?? new Date(),
+          })
           .where(eq(meetings.id, input.id));
       }
 
       return { success: true };
+    }),
+  complete: protectedProcedure
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const [meeting] = await db
+        .select()
+        .from(meetings)
+        .where(eq(meetings.id, input.id));
+
+      if (!meeting) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Meeting not found" });
+      }
+
+      // Only the host can complete the meeting
+      if (meeting.userId !== ctx.auth.user.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only the host can complete the meeting" });
+      }
+
+      const [updatedMeeting] = await db
+        .update(meetings)
+        .set({
+          status: "completed",
+          endedAt: new Date(),
+        })
+        .where(eq(meetings.id, input.id))
+        .returning();
+
+      return updatedMeeting;
     }),
   admit: protectedProcedure
     .input(z.object({ id: z.string() }))
@@ -161,13 +193,42 @@ export const meetingsRouter = createTRPCRouter({
 
       return { success: true };
     }),
+  syncRecording: protectedProcedure
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ input }) => {
+      const [meeting] = await db
+        .select()
+        .from(meetings)
+        .where(eq(meetings.id, input.id));
+
+      if (!meeting) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Meeting not found" });
+      }
+
+      const call = streamVideo.video.call("default", meeting.id);
+      // NOTE: listRecordings() is the correct server-side method for @stream-io/node-sdk.
+      // queryRecordings() is client-side only and will cause a build error here.
+      const response = await call.listRecordings();
+      const recording = response.recordings[0];
+
+      if (recording) {
+        await db
+          .update(meetings)
+          .set({ recordingUrl: recording.url })
+          .where(eq(meetings.id, input.id));
+
+        return { recordingUrl: recording.url };
+      }
+
+      return { recordingUrl: null };
+    }),
   generateToken: protectedProcedure.mutation(async ({ ctx }) => {
     await streamVideo.upsertUsers([
       {
         id: ctx.auth.user.id,
         name: ctx.auth.user.name,
         role: "admin",
-        image: 
+        image:
           ctx.auth.user.image ??
           generateAvatarUri({ seed: ctx.auth.user.name, variant: "initials" }),
       },
@@ -338,30 +399,30 @@ export const meetingsRouter = createTRPCRouter({
   getOne: protectedProcedure
     .input(z.object({ id: z.string() }))
     .query(async ({ input, ctx }) => {
-    const [existingMeeting] = await db
-      .select({
-        ...getTableColumns(meetings),
-        agent: agents,
-        duration: sql<number>`EXTRACT(EPOCH FROM (ended_at - started_at))`.as("duration"),
-      })
-      .from(meetings)
-      .leftJoin(agents, eq(meetings.agentId, agents.id))
-      .where(
-        and(
-          eq(meetings.id, input.id),
-          or(
-            eq(meetings.userId, ctx.auth.user.id),
-            eq(meetings.participantEmail, ctx.auth.user.email)
-          ),
-        )
-      );
+      const [existingMeeting] = await db
+        .select({
+          ...getTableColumns(meetings),
+          agent: agents,
+          duration: sql<number>`COALESCE(EXTRACT(EPOCH FROM (ended_at - started_at)), 0)`.as("duration"),
+        })
+        .from(meetings)
+        .leftJoin(agents, eq(meetings.agentId, agents.id))
+        .where(
+          and(
+            eq(meetings.id, input.id),
+            or(
+              eq(meetings.userId, ctx.auth.user.id),
+              sql`LOWER(${meetings.participantEmail}) = LOWER(${ctx.auth.user.email})`
+            ),
+          )
+        );
 
-    if (!existingMeeting) {
-      throw new TRPCError({ code: "NOT_FOUND", message: "Meeting not found" });
-    }
+      if (!existingMeeting) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Meeting not found" });
+      }
 
-    return existingMeeting;
-  }),
+      return existingMeeting;
+    }),
   getMany: protectedProcedure
     .input(
       z.object({
@@ -392,7 +453,7 @@ export const meetingsRouter = createTRPCRouter({
         .select({
           ...getTableColumns(meetings),
           agent: agents,
-          duration: sql<number>`EXTRACT(EPOCH FROM (ended_at - started_at))`.as("duration"),
+          duration: sql<number>`COALESCE(EXTRACT(EPOCH FROM (ended_at - started_at)), 0)`.as("duration"),
         })
         .from(meetings)
         .leftJoin(agents, eq(meetings.agentId, agents.id))
@@ -442,10 +503,10 @@ export const meetingsRouter = createTRPCRouter({
     .query(async ({ input }) => {
       const { PROBLEMS } = await import("../../code-editor/constants/problems");
       if (!input.ids) return [];
-      
+
       const ids = input.ids.split(",");
-      const problems = ids.map(id => (PROBLEMS as any)[id]).filter(Boolean);
-      
+      const problems = ids.map(id => (PROBLEMS as Record<string, unknown>)[id]).filter(Boolean);
+
       return problems;
     }),
 });

@@ -6,12 +6,10 @@ import { useRouter } from "next/navigation";
 import Editor from "@monaco-editor/react";
 import { 
   PlayIcon, 
-  CheckCircle2Icon, 
   XCircleIcon, 
   Loader2Icon,
-  ChevronDownIcon,
   TrophyIcon,
-  LayoutIcon,
+  ChevronLeftIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import confetti from "canvas-confetti";
@@ -24,7 +22,6 @@ import {
 import { PROBLEMS, LANGUAGE_CONFIG } from "../../constants/problems";
 import { executeCode, ExecutionResult } from "../../lib/judge0";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { 
   Select, 
@@ -34,15 +31,23 @@ import {
   SelectValue 
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { ScrollArea } from "@/components/ui/scroll-area";
 
 export const ProblemDetailView = ({ id }: { id: string }) => {
   const router = useRouter();
-  const problem = (PROBLEMS as any)[id];
+  const problem = (PROBLEMS as Record<string, unknown>)[id] as unknown as {
+    title: string;
+    difficulty: string;
+    category: string;
+    description: { text: string; notes: string[] };
+    examples: { input: string; output: string; explanation?: string }[];
+    constraints: string[];
+    starterCode: Record<string, string>;
+    expectedOutput: Record<string, string>;
+  };
   const allProblems = Object.values(PROBLEMS);
   
   const [selectedLanguage, setSelectedLanguage] = useState("javascript");
-  const [editorTheme, setEditorTheme] = useState("vs-dark");
+  const [editorTheme] = useState("vs-dark");
   const [code, setCode] = useState("");
   const [output, setOutput] = useState<ExecutionResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
@@ -100,7 +105,7 @@ export const ProblemDetailView = ({ id }: { id: string }) => {
       } else {
         toast.error("Execution Error");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to run code.");
     } finally {
       setIsRunning(false);
@@ -117,7 +122,17 @@ export const ProblemDetailView = ({ id }: { id: string }) => {
               {/* Header Section */}
               <div className="p-6 border-b border-white/5 bg-[#0F1117]">
                 <div className="mb-4">
-                  <h1 className="text-xl font-bold mb-3">{problem.title}</h1>
+                  <div className="flex items-center gap-4 mb-4">
+                    <Button 
+                      variant="ghost" 
+                      size="icon" 
+                      className="size-9 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-all"
+                      onClick={() => router.push("/code-editor")}
+                    >
+                      <ChevronLeftIcon className="size-5" />
+                    </Button>
+                    <h1 className="text-xl font-bold tracking-tight">{problem.title}</h1>
+                  </div>
                   <div className="flex flex-wrap items-center gap-2 mb-4">
                     <Badge variant={
                       problem.difficulty === "Easy" ? "success" : 
@@ -140,7 +155,7 @@ export const ProblemDetailView = ({ id }: { id: string }) => {
                     <SelectValue placeholder="Select Problem" />
                   </SelectTrigger>
                   <SelectContent className="bg-[#161B22] border-white/10 text-white">
-                    {allProblems.map((p: any) => (
+                    {allProblems.map((p: { id: string; title: string; difficulty: string }) => (
                       <SelectItem key={p.id} value={p.id} className="focus:bg-primary/20">
                         <div className="flex items-center justify-between w-full gap-4">
                           <span>{p.title}</span>
@@ -184,7 +199,7 @@ export const ProblemDetailView = ({ id }: { id: string }) => {
                       <h2 className="text-xs font-bold text-white/40 uppercase tracking-[0.2em]">Examples</h2>
                     </div>
                     <div className="space-y-8">
-                      {problem.examples.map((ex: any, idx: number) => (
+                      {problem.examples.map((ex: { input: string; output: string; explanation?: string }, idx: number) => (
                         <div key={idx} className="group space-y-4">
                           <div className="flex items-center gap-2">
                             <p className="text-[10px] font-black text-white/20 uppercase tracking-tighter group-hover:text-primary transition-colors">Example {idx + 1}</p>
@@ -248,7 +263,7 @@ export const ProblemDetailView = ({ id }: { id: string }) => {
                         >
                           {Object.keys(LANGUAGE_CONFIG).map((lang) => (
                             <option key={lang} value={lang} className="bg-[#161B22] text-white">
-                              {(LANGUAGE_CONFIG as any)[lang].name}
+                              {(LANGUAGE_CONFIG as Record<string, { name: string }>)[lang].name}
                             </option>
                           ))}
                         </select>
@@ -279,7 +294,7 @@ export const ProblemDetailView = ({ id }: { id: string }) => {
                   <div className="flex-1 relative">
                     <Editor
                       height="100%"
-                      language={(LANGUAGE_CONFIG as any)[selectedLanguage].monacoLang}
+                      language={(LANGUAGE_CONFIG as Record<string, { monacoLang: string }>)[selectedLanguage].monacoLang}
                       value={code}
                       theme={editorTheme}
                       onChange={(value: string | undefined) => setCode(value || "")}

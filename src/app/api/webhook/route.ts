@@ -91,6 +91,11 @@ export async function POST(req: NextRequest) {
       })
       .where(eq(meetings.id, existingMeeting.id));
 
+    if (!existingMeeting.agentId) {
+      console.error("[WEBHOOK] Meeting has no agent assigned");
+      return NextResponse.json({ error: "No agent assigned" }, { status: 400 });
+    }
+
     const [existingAgent] = await db
       .select()
       .from(agents)
@@ -114,15 +119,15 @@ export async function POST(req: NextRequest) {
           agentUserId: existingAgent.id,
         }),
         new Promise((_, reject) => setTimeout(() => reject(new Error("connectOpenAi timed out after 10s")), 10000))
-      ]) as any;
+      ]) as { updateSession: (config: { instructions: string }) => Promise<void> };
 
       console.log(`[WEBHOOK] connectOpenAi resolved! Updating session...`);
       await realtimeClient.updateSession({
         instructions: existingAgent.instructions,
       });
       console.log(`[WEBHOOK] Successfully connected agent!`);
-    } catch (error: any) {
-      console.error(`[WEBHOOK] Failed to connect AI agent to meeting:`, error?.message || error);
+    } catch (error: unknown) {
+      console.error(`[WEBHOOK] Failed to connect AI agent to meeting:`, error instanceof Error ? error.message : error);
     }
   } else if (eventType === "call.session_participant_left") {
     const event = payload as CallSessionParticipantLeftEvent;
@@ -203,6 +208,10 @@ export async function POST(req: NextRequest) {
 
     if (!existingMeeting) {
       return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
+    }
+
+    if (!existingMeeting.agentId) {
+      return NextResponse.json({ error: "Agent not found" }, { status: 404 });
     }
 
     const [existingAgent] = await db

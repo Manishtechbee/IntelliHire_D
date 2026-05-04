@@ -1,11 +1,13 @@
+"use client";
 import Link from "next/link";
-import { LogInIcon, LoaderIcon } from "lucide-react";
+import { LogInIcon } from "lucide-react";
 import {
   DefaultVideoPlaceholder,
   StreamVideoParticipant,
   ToggleAudioPreviewButton,
   ToggleVideoPreviewButton,
   useCallStateHooks,
+  useCall,
   VideoPreview,
 } from "@stream-io/video-react-sdk";
 
@@ -14,8 +16,10 @@ import { Button } from "@/components/ui/button";
 import { generateAvatarUri } from "@/lib/avatar";
 
 import "@stream-io/video-react-sdk/dist/css/styles.css";
+import { useEffect } from "react";
 
 interface Props {
+  isHost: boolean;
   onJoin: () => void;
 };
 
@@ -27,7 +31,7 @@ const DisabledVideoPreview = () => {
       participant={
         {
           name: data?.user.name ?? "",
-          image: 
+          image:
             data?.user.image ??
             generateAvatarUri({
               seed: data?.user.name ?? "",
@@ -48,56 +52,64 @@ const AllowBrowserPermissions = () => {
   );
 };
 
-export const CallLobby = ({ onJoin }: Props) => {
+export const CallLobby = ({ isHost, onJoin }: Props) => {
+  const { data: session } = authClient.useSession();
+  const user = session?.user as { role?: string } | undefined;
+  const role = isHost ? "recruiter" : (user?.role || "participant");
   const { useMicrophoneState, useCameraState } = useCallStateHooks();
-  const { isEnabled: isMicEnabled, hasBrowserPermission: hasMicPermission } = useMicrophoneState();
-  const { isEnabled: isCameraEnabled, hasBrowserPermission: hasCameraPermission } = useCameraState();
+  const { hasBrowserPermission: hasMicPermission } = useMicrophoneState();
+  const { hasBrowserPermission: hasCameraPermission } = useCameraState();
 
-  const isMediaReady = isMicEnabled && isCameraEnabled;
   const hasBrowserMediaPermission = hasCameraPermission && hasMicPermission;
+
+  const call = useCall();
+  useEffect(() => {
+    if (role === "recruiter" && call) {
+      call.camera.enable().catch(() => {});
+      call.microphone.enable().catch(() => {});
+    }
+  }, [role, call]);
 
   return (
     <div className="flex flex-col items-center justify-center h-full bg-radial from-sidebar-accent to-sidebar">
       <div className="py-4 px-8 flex flex-1 items-center justify-center">
         <div className="flex flex-col items-center justify-center gap-y-6 bg-background rounded-lg p-10 shadow-sm">
           <div className="flex flex-col gap-y-2 text-center">
-            <h6 className="text-lg font-medium">Ready to join?</h6>
-            <p className="text-sm">Set up your call before joining</p>
+            <h6 className="text-xl font-bold text-foreground">Ready to join?</h6>
+            <p className="text-sm text-muted-foreground font-medium">Set up your call before joining</p>
           </div>
           <VideoPreview
             DisabledVideoPreview={
               hasBrowserMediaPermission
                 ? DisabledVideoPreview
-                : AllowBrowserPermissions 
+                : AllowBrowserPermissions
             }
           />
           <div className="flex gap-x-2">
             <ToggleAudioPreviewButton />
             <ToggleVideoPreviewButton />
           </div>
-          <div className="flex gap-x-2 justify-between w-full">
-            <Button asChild variant="ghost">
-              <Link href="/meetings">
-                Cancel
-              </Link>
-            </Button>
-            <Button
-              onClick={onJoin}
-              disabled={!isMediaReady}
-              className="gap-2 px-8 py-6 text-lg font-black uppercase tracking-tighter shadow-2xl transition-all active:scale-95"
-            >
-              {isMediaReady ? (
-                <>
-                  <LogInIcon className="size-5" />
-                  Enter Interview
-                </>
-              ) : (
-                <>
-                  <div className="size-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                  Enable Camera & Mic
-                </>
-              )}
-            </Button>
+          <div className="flex flex-col gap-y-4 w-full">
+            {!hasBrowserMediaPermission && role !== "recruiter" && (
+              <p className="text-[10px] text-red-500 font-medium text-center bg-red-50 p-2 rounded border border-red-100">
+                Camera and microphone access are required for candidates.
+              </p>
+            )}
+            <div className="flex gap-x-2 justify-between w-full">
+              <Button asChild variant="ghost">
+                <Link href={role === "recruiter" ? "/interviews" : "/meetings"}>
+                  Cancel
+                </Link>
+              </Button>
+              <Button
+                onClick={onJoin}
+                disabled={!hasBrowserMediaPermission && role !== "recruiter"}
+                className="gap-x-2"
+              >
+                <LogInIcon className="size-4" />
+                Join Call
+              </Button>
+            </div>
           </div>
         </div>
       </div>

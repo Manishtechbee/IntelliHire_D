@@ -1,5 +1,4 @@
-import { useRouter } from "next/navigation";
-
+"use client";
 import { ResponsiveDialog } from "@/components/responsive-dialog";
 import { MeetingForm } from "@/modules/meetings/ui/components/meeting-form";
 
@@ -12,7 +11,7 @@ export const NewInterviewDialog = ({
   open,
   onOpenChange,
 }: NewInterviewDialogProps) => {
-  const router = useRouter();
+  // const router = useRouter();
 
   return (
     <ResponsiveDialog

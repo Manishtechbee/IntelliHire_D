@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   Call,
@@ -21,22 +21,29 @@ import { CallUI } from "./call-ui";
 interface Props {
   meetingId: string;
   meetingName: string;
+  isHost: boolean;
+  autoJoin: boolean;
+  sharedStream?: MediaStream | null;
   userId: string;
   userName: string;
   userImage: string;
+  onJoined?: () => void;
 };
 
 export const CallConnect = ({
   meetingId,
   meetingName,
+  isHost,
+  autoJoin,
+  sharedStream,
   userId,
   userName,
   userImage,
+  onJoined,
 }: Props) => {
   const trpc = useTRPC();
-  const { mutateAsync: generateToken } = useMutation(
-    trpc.meetings.generateToken.mutationOptions(),
-  );
+  const tokenOptions = useMemo(() => trpc.meetings.generateToken.mutationOptions(), [trpc]);
+  const { mutateAsync: generateToken } = useMutation(tokenOptions);
 
   const [client, setClient] = useState<StreamVideoClient>();
   const [chatClient, setChatClient] = useState<StreamChat>();
@@ -44,7 +51,7 @@ export const CallConnect = ({
 
   useEffect(() => {
     let _chatClient: StreamChat;
-    
+
     const initClients = async () => {
       const apiKey = process.env.NEXT_PUBLIC_STREAM_VIDEO_API_KEY!;
       const token = await generateToken();
@@ -79,24 +86,21 @@ export const CallConnect = ({
       setChatClient(undefined);
       setChannel(undefined);
     };
-  }, [userId, userName, userImage, meetingId]);
+  }, [userId, userName, userImage, meetingId, client, generateToken]);
 
   const [call, setCall] = useState<Call>();
   useEffect(() => {
-      if (!client) return;
+    if (!client) return;
 
-      const _call = client.call("default", meetingId);
-      _call.camera.enable();
-      _call.microphone.enable();
-      setCall(_call);
+    const _call = client.call("default", meetingId);
+    setCall(_call);
 
-      return () => {
-        if (_call.state.callingState !== CallingState.LEFT) {
-          _call.leave();
-          _call.endCall();
-          setCall(undefined);
-        }
-      };
+    return () => {
+      if (_call.state.callingState !== CallingState.LEFT) {
+        _call.leave();
+        setCall(undefined);
+      }
+    };
   }, [client, meetingId]);
 
   if (!client || !call || !chatClient || !channel) {
@@ -110,7 +114,16 @@ export const CallConnect = ({
   return (
     <StreamVideo client={client}>
       <StreamCall call={call}>
-        <CallUI meetingName={meetingName} chatClient={chatClient} channel={channel} />
+        <CallUI 
+          meetingId={meetingId} 
+          meetingName={meetingName} 
+          isHost={isHost}
+          autoJoin={autoJoin}
+          sharedStream={sharedStream}
+          chatClient={chatClient} 
+          channel={channel} 
+          onJoined={onJoined} 
+        />
       </StreamCall>
     </StreamVideo>
   );

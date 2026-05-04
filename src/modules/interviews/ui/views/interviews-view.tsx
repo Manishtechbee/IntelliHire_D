@@ -5,7 +5,6 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 
 import { useTRPC } from "@/trpc/client";
 import { DataTable } from "@/components/data-table";
-import { EmptyState } from "@/components/empty-state";
 import { LoadingState } from "@/components/loading-state";
 import { DataPagination } from "@/components/data-pagination";
 
@@ -28,7 +27,7 @@ export const InterviewsView = () => {
     type: "interview",
   }));
   
-  const user = session?.user as any;
+  const user = session?.user as { role: string } | undefined;
   const isRecruiter = user?.role === "recruiter";
 
   const scheduledInterviews = data.items.filter(i => i.status === "upcoming" || i.status === "active");

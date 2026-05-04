@@ -13,16 +13,14 @@ import { NewMeetingDialog } from "./new-meeting-dialog";
 import { MeetingsSearchFilter } from "./meetings-search-filter";
 import { useMeetingsFilters } from "../../hooks/use-meetings-filters";
 
-import { authClient } from "@/lib/auth-client";
 
 export const MeetingsListHeader = () => {
-  const { data: session } = authClient.useSession();
   const [filters, setFilters] = useMeetingsFilters();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-  const user = session?.user as any;
-  const role = user?.role;
-  const isRecruiter = role === "recruiter";
+  // const user = session?.user as { role?: string } | undefined;
+  // const role = user?.role;
+  // const isRecruiter = role === "recruiter";
 
   const isAnyFilterModified =
     !!filters.status || !!filters.search || !!filters.agentId;

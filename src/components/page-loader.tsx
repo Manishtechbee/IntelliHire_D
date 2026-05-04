@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState, createContext, useContext } from "react";
+import { useEffect, useState, createContext, useContext, Suspense } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Loader2Icon, RocketIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const LoadingContext = createContext<{
@@ -15,15 +14,20 @@ const LoadingContext = createContext<{
 
 export const usePageLoading = () => useContext(LoadingContext);
 
-export const PageLoadingProvider = ({ children }: { children: React.ReactNode }) => {
-  const [isLoading, setIsLoading] = useState(false);
+const SearchParamsHandler = () => {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { setIsLoading } = usePageLoading();
 
-  // Reset loading state when the URL changes
   useEffect(() => {
     setIsLoading(false);
-  }, [pathname, searchParams]);
+  }, [pathname, searchParams, setIsLoading]);
+
+  return null;
+};
+
+export const PageLoadingProvider = ({ children }: { children: React.ReactNode }) => {
+  const [isLoading, setIsLoading] = useState(false);
 
   // Prevent scroll when loading
   useEffect(() => {
@@ -65,6 +69,9 @@ export const PageLoadingProvider = ({ children }: { children: React.ReactNode })
 
   return (
     <LoadingContext.Provider value={{ isLoading, setIsLoading }}>
+      <Suspense fallback={null}>
+        <SearchParamsHandler />
+      </Suspense>
       <div className={cn(
         "transition-all duration-700 ease-in-out", 
         isLoading && "blur-xl grayscale-[0.5] scale-[0.98] pointer-events-none opacity-50"

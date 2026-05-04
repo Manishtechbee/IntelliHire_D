@@ -1,7 +1,8 @@
+"use client";
 import { z } from "zod";
 import { toast } from "sonner";
 import { useState } from "react";
-import { useForm, SubmitHandler } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -102,7 +103,7 @@ export const MeetingForm = ({
     defaultValues: {
       name: initialValues?.name ?? "",
       agentId: initialValues?.agentId ?? "",
-      type: (initialValues?.type as any) ?? type ?? "mock",
+      type: (initialValues?.type as "mock" | "interview" | undefined) ?? type ?? "mock",
       participantEmail: initialValues?.participantEmail ?? "",
       scheduledAt: initialValues?.scheduledAt ? new Date(initialValues.scheduledAt) : undefined,
       problemIds: initialValues?.problemIds ?? "",
@@ -129,7 +130,7 @@ export const MeetingForm = ({
     <>
       <NewAgentDialog open={openNewAgentDialog} onOpenChange={setOpenNewAgentDialog} />
       <Form {...form}>
-        <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit as any)}>
+        <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
           <FormField
             name="name"
             control={form.control}

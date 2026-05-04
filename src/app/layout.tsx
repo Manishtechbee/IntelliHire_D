@@ -10,7 +10,8 @@ import Script from "next/script";
 
 import { ThemeProvider } from "@/components/theme-provider";
 
-import { UniversalChatbot } from "@/components/universal-chatbot";
+import { ChatbotWrapper } from "@/components/chatbot-wrapper";
+
 
 import "./globals.css";
 
@@ -21,6 +22,9 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "IntelliHire - AI Powered Career Assistant",
   description: "Analyze resumes, practice coding, and conduct AI-led interviews with IntelliHire.",
+  icons: {
+    icon: "/favicon.png",
+  },
 };
 
 export default function RootLayout({
@@ -49,7 +53,7 @@ export default function RootLayout({
           <NuqsAdapter>
             <PageLoadingProvider>
               <TRPCReactProvider>
-                <UniversalChatbot />
+                <ChatbotWrapper />
                 <Toaster />
                 {children}
               </TRPCReactProvider>

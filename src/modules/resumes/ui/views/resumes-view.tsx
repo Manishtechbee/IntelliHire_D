@@ -57,7 +57,7 @@ export const ResumesView = () => {
             try {
               const feedbackObj = JSON.parse(resume.feedback);
               score = feedbackObj?.ATS?.score || 0;
-            } catch (e) {
+            } catch {
               // Ignore parse errors
             }
 

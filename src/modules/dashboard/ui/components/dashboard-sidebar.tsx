@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { BotIcon, FileTextIcon, VideoIcon, CodeIcon, UsersIcon } from "lucide-react";
 
@@ -25,9 +26,27 @@ import { DashboardUserButton } from "./dashboard-user-button";
 export const DashboardSidebar = () => {
   const pathname = usePathname();
   const { data: session } = authClient.useSession();
+  const [hasMounted, setHasMounted] = useState(false);
+
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
   
-  const user = session?.user as any;
-  const role = user?.role;
+  const user = session?.user as { role: string } | undefined;
+  const role = user?.role || "participant";
+
+  if (!hasMounted) {
+    return (
+      <Sidebar>
+        <SidebarHeader className="text-sidebar-accent-foreground">
+          <Link href="/" className="flex items-center gap-2 px-2 pt-2">
+            <Image src="/logo.svg" height={36} width={36} alt="IntelliHire" />
+            <p className="text-2xl font-semibold">IntelliHire</p>
+          </Link>
+        </SidebarHeader>
+      </Sidebar>
+    );
+  }
 
   const sidebarItems = [
     {
@@ -107,4 +126,4 @@ export const DashboardSidebar = () => {
       </SidebarFooter>
     </Sidebar>
   )
-};
+};

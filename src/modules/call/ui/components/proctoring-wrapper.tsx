@@ -1,85 +1,110 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { Maximize, AlertTriangle, Play, LoaderIcon, VideoIcon } from "lucide-react";
+import { AlertTriangle, LoaderIcon, VideoIcon, VideoOffIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-// Types will be handled dynamically or as 'any' to avoid build-time module resolution issues
 
 interface Props {
   children: React.ReactNode;
   durationMinutes?: number;
+  onStreamAcquired?: (stream: MediaStream) => void;
 }
 
-export const ProctoringWrapper = ({ children, durationMinutes = 30 }: Props) => {
+export const ProctoringWrapper = ({ children, durationMinutes = 30, onStreamAcquired }: Props) => {
   const [isStarted, setIsStarted] = useState(false);
-  const [isReady, setIsReady] = useState(false);
   const [timeLeft, setTimeLeft] = useState(durationMinutes * 60);
   const [violations, setViolations] = useState<string[]>([]);
   const [isInitializing, setIsInitializing] = useState(false);
 
   const [isFaceDetected, setIsFaceDetected] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const detectorRef = useRef<any>(null);
+  const detectorRef = useRef<unknown>(null);
 
   // Initialize MediaPipe Face Detector
   const initializeProctoring = async () => {
+    // 0. Request Full Screen FIRST to capture the user gesture
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch (fsErr) {
+      console.warn("Fullscreen request failed", fsErr);
+    }
+
     setIsInitializing(true);
     try {
-      // 0. Load MediaPipe via dynamic import (More reliable in Next.js than script tags)
-      let tasksVision;
-      try {
-        // @ts-ignore
-        tasksVision = await import(/* webpackIgnore: true */ "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/vision_bundle.mjs");
-      } catch (e) {
-        console.warn("Dynamic import failed, falling back to script tag", e);
-        if (!(window as any).FilesetResolver || !(window as any).FaceDetector) {
-          await new Promise<void>((resolve, reject) => {
-            const script = document.createElement("script");
-            script.src = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/vision_bundle.js";
-            script.crossOrigin = "anonymous";
-            script.onload = () => resolve();
-            script.onerror = (e) => reject(new Error("Failed to load MediaPipe SDK from CDN"));
-            document.head.appendChild(script);
+      // 1. Release any existing streams to prevent hardware collision
+      if (videoRef.current && videoRef.current.srcObject) {
+        const tracks = (videoRef.current.srcObject as MediaStream).getTracks();
+        tracks.forEach(track => track.stop());
+        videoRef.current.srcObject = null;
+      }
+
+      // 2. Request Camera & Microphone Permission (with retry mechanism)
+      let stream: MediaStream | null = null;
+      let lastErr: unknown = null;
+
+      for (let i = 0; i < 3; i++) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 1280, height: 720 },
+            audio: true
           });
+          if (stream) break;
+        } catch (err) {
+          lastErr = err;
+          await new Promise(r => setTimeout(r, 1000)); // Wait 1s before retry
         }
-        tasksVision = window as any;
       }
 
-      const { FilesetResolver, FaceDetector } = tasksVision;
-      if (!FilesetResolver || !FaceDetector) {
-        throw new Error("MediaPipe components not found in bundle");
-      }
-
-      // 1. Request Camera Permission (Flexible requirements)
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
-          audio: true
-        });
-      } catch (mediaErr) {
-        console.warn("Failed to get both audio and video, trying video only", mediaErr);
-        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      if (!stream) {
+        if ((lastErr as Error)?.name === "NotAllowedError") throw new Error("CAMERA_MIC_DENIED");
+        throw new Error("HARDWARE_BUSY");
       }
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        await new Promise((resolve) => {
+        onStreamAcquired?.(stream);
+        await new Promise((resolve, reject) => {
           if (videoRef.current) {
+            const timeout = setTimeout(() => reject(new Error("VIDEO_TIMEOUT")), 5000);
             videoRef.current.onloadedmetadata = () => {
-              videoRef.current?.play().then(resolve);
+              clearTimeout(timeout);
+              videoRef.current?.play().then(resolve).catch(reject);
             };
           }
         });
       }
 
-      // 2. Load MediaPipe Model
-      const vision = await FilesetResolver.forVisionTasks(
+      // 3. Load MediaPipe via dynamic import
+      let tasksVision: unknown;
+      try {
+        // @ts-expect-error - dynamic mjs import
+        tasksVision = await import(/* webpackIgnore: true */ "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/vision_bundle.mjs");
+      } catch {
+        const win = window as unknown as Record<string, unknown>;
+        if (!win.FilesetResolver || !win.FaceDetector) {
+          await new Promise<void>((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/vision_bundle.js";
+            script.crossOrigin = "anonymous";
+            script.onload = () => resolve();
+            script.onerror = () => reject(new Error("SDK_LOAD_FAILED"));
+            document.head.appendChild(script);
+          });
+        }
+        tasksVision = window;
+      }
+
+      const { FilesetResolver, FaceDetector } = tasksVision as { FilesetResolver: unknown; FaceDetector: unknown };
+
+      // 4. Load MediaPipe Model
+      const vision = await (FilesetResolver as { forVisionTasks: (s: string) => Promise<unknown> }).forVisionTasks(
         "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm"
       );
 
-      const faceDetector = await FaceDetector.createFromOptions(vision, {
+      const faceDetector = await (FaceDetector as { createFromOptions: (v: unknown, o: unknown) => Promise<unknown> }).createFromOptions(vision, {
         baseOptions: {
           modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
           delegate: "GPU",
@@ -89,38 +114,25 @@ export const ProctoringWrapper = ({ children, durationMinutes = 30 }: Props) => 
 
       detectorRef.current = faceDetector;
 
-      // 3. Request Full Screen (Critical for proctoring)
-      try {
-        if (!document.fullscreenElement) {
-          const docEl = document.documentElement;
-          if (docEl.requestFullscreen) {
-            await docEl.requestFullscreen();
-          } else if ((docEl as any).webkitRequestFullscreen) {
-            await (docEl as any).webkitRequestFullscreen();
-          } else if ((docEl as any).mozRequestFullScreen) {
-            await (docEl as any).mozRequestFullScreen();
-          }
-        }
-      } catch (fsErr) {
-        console.warn("Fullscreen request failed", fsErr);
-        // We still proceed, but the user will be warned later by the fullscreen listener
+      setIsStarted(true);
+      toast.success("Security protocols active. Session started.");
+    } catch (err: unknown) {
+      const error = err as Error;
+      let title = "Initialization Failed";
+      let desc = "An unexpected error occurred.";
+
+      if (error.message === "CAMERA_MIC_DENIED") {
+        title = "Permissions Required";
+        desc = "Camera and microphone access are mandatory for proctoring.";
+      } else if (error.message === "HARDWARE_BUSY") {
+        title = "Hardware Busy";
+        desc = "Your camera is being used by another application or still initializing. Please try again in a moment.";
+      } else if (error.message === "SDK_LOAD_FAILED") {
+        title = "Network Error";
+        desc = "Could not load security modules. Check your connection.";
       }
 
-      setIsReady(true);
-      setIsStarted(true);
-      toast.success("Security protocols active. Interview started.");
-    } catch (err: any) {
-      console.error(err);
-      let errorMsg = "Proctoring initialization failed.";
-      if (err.name === "NotAllowedError") {
-        errorMsg = "Camera/Microphone access was denied. Please enable them in your browser settings.";
-      } else if (err.name === "NotFoundError") {
-        errorMsg = "No camera found on this device.";
-      }
-      toast.error(errorMsg, {
-        duration: 5000,
-        description: "Please check your hardware and permissions before trying again."
-      });
+      toast.error(title, { description: desc });
     } finally {
       setIsInitializing(false);
     }
@@ -161,18 +173,35 @@ export const ProctoringWrapper = ({ children, durationMinutes = 30 }: Props) => 
     let lastVideoTime = -1;
 
     const detectFaces = async () => {
-      if (videoRef.current &&
-        videoRef.current.readyState >= 2 &&
-        videoRef.current.currentTime !== lastVideoTime) {
-        lastVideoTime = videoRef.current.currentTime;
-        const detections = detectorRef.current?.detectForVideo(videoRef.current, performance.now());
+      if (!videoRef.current || !detectorRef.current || !isStarted) return;
 
-        if (detections && detections.detections.length === 0) {
+      const video = videoRef.current;
+
+      try {
+        if (video.readyState >= 2 && !video.paused && video.currentTime !== lastVideoTime) {
+          lastVideoTime = video.currentTime;
+          
+          const detections = (detectorRef.current as { detectForVideo: (v: HTMLVideoElement, t: number) => { detections: unknown[] } }).detectForVideo(video, performance.now());
+          const hasFace = detections && detections.detections && detections.detections.length > 0;
+
+          if (!hasFace) {
+            console.warn("[Proctoring] No face detected at", new Date().toLocaleTimeString());
+            toast.error("Warning: No face detected. Please stay in view.", {
+              id: "face-detection-warning",
+              duration: 3000
+            });
+            setIsFaceDetected(false);
+          } else {
+            setIsFaceDetected(true);
+          }
+        } else if (video.paused || video.ended) {
           setIsFaceDetected(false);
-        } else {
-          setIsFaceDetected(true);
         }
+      } catch (err) {
+        console.error("[Proctoring] Detection loop error:", err);
+        setIsFaceDetected(false);
       }
+      
       animationFrameId = requestAnimationFrame(detectFaces);
     };
 
@@ -194,6 +223,33 @@ export const ProctoringWrapper = ({ children, durationMinutes = 30 }: Props) => 
     return () => clearInterval(interval);
   }, [isStarted, timeLeft]);
 
+  const [isCameraPaused, setIsCameraPaused] = useState(false);
+
+  // Toggle Camera tracks to allow other apps access
+  const toggleCamera = async () => {
+    if (isCameraPaused) {
+      // Resume
+      setIsInitializing(true);
+      try {
+        await initializeProctoring();
+        setIsCameraPaused(false);
+      } catch {
+        toast.error("Failed to resume camera");
+      } finally {
+        setIsInitializing(false);
+      }
+    } else {
+      // Pause/Release
+      if (videoRef.current?.srcObject) {
+        const stream = videoRef.current.srcObject as MediaStream;
+        stream.getTracks().forEach(track => track.stop());
+        videoRef.current.srcObject = null;
+      }
+      setIsCameraPaused(true);
+      setIsFaceDetected(false);
+    }
+  };
+
   // Format Time
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60);
@@ -203,51 +259,44 @@ export const ProctoringWrapper = ({ children, durationMinutes = 30 }: Props) => 
 
   if (!isStarted) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-[#0A0C10] text-white p-6 overflow-hidden">
-        <div className="max-w-md w-full bg-[#11141A] border border-white/10 rounded-3xl p-10 text-center shadow-[0_0_50px_rgba(0,0,0,0.5)] relative overflow-hidden">
-          {/* Decorative background element */}
-          <div className="absolute -top-24 -right-24 size-48 bg-primary/5 rounded-full blur-3xl" />
-          <div className="absolute -bottom-24 -left-24 size-48 bg-red-500/5 rounded-full blur-3xl" />
+      <div className="flex flex-col items-center justify-center min-h-screen bg-[#0A0C10] text-white p-6">
+        <div className="max-w-md w-full bg-[#11141A] border border-white/10 rounded-2xl p-8 text-center shadow-2xl">
+          <AlertTriangle className="size-12 text-yellow-500 mx-auto mb-6" />
+          <h1 className="text-2xl font-bold mb-4">Secure Interview Session</h1>
+          <p className="text-sm text-white/60 mb-8">
+            This is a proctored interview. To maintain integrity, you must grant camera/mic permissions and enter full-screen mode.
+          </p>
 
-          <div className="size-20 bg-red-500/10 rounded-2xl flex items-center justify-center mx-auto mb-8 border border-red-500/20 rotate-3 transition-transform hover:rotate-0 duration-500">
-            <AlertTriangle className="size-10 text-red-500" />
-          </div>
-
-          <h1 className="text-3xl font-black mb-2 tracking-tight text-white">Proctored Session</h1>
-          <p className="text-white/40 mb-10 text-[10px] font-bold uppercase tracking-[0.2em]">Security Protocol Required</p>
-
-          <div className="text-left space-y-4 mb-10">
-            {[
-              { icon: <Maximize className="size-4 text-blue-400" />, text: "Mandatory Full-Screen Mode", desc: "Exiting will flag a violation" },
-              { icon: <AlertTriangle className="size-4 text-yellow-400" />, text: "Active Tab Monitoring", desc: "Do not switch windows or tabs" },
-              { icon: <VideoIcon className="size-4 text-green-400" />, text: "Continuous Face Detection", desc: "Stay centered in the camera frame" },
-            ].map((item, i) => (
-              <div key={i} className="flex gap-4 p-4 rounded-2xl bg-white/5 border border-white/5 hover:border-white/10 transition-colors">
-                <div className="mt-1">{item.icon}</div>
-                <div>
-                  <p className="text-sm font-bold text-white/90 leading-none mb-1">{item.text}</p>
-                  <p className="text-[11px] text-white/40">{item.desc}</p>
-                </div>
-              </div>
-            ))}
+          <div className="space-y-3 mb-8 text-left">
+            <div className="flex items-center gap-3 text-xs text-white/80">
+              <div className="size-1.5 rounded-full bg-primary" />
+              Tab switching is prohibited
+            </div>
+            <div className="flex items-center gap-3 text-xs text-white/80">
+              <div className="size-1.5 rounded-full bg-primary" />
+              Exiting full-screen is prohibited
+            </div>
+            <div className="flex items-center gap-3 text-xs text-white/80">
+              <div className="size-1.5 rounded-full bg-primary" />
+              Camera must remain on at all times
+            </div>
           </div>
 
           <Button
             onClick={initializeProctoring}
             disabled={isInitializing}
-            className="w-full h-14 text-lg font-black bg-primary hover:bg-primary/90 rounded-2xl shadow-xl shadow-primary/20 transition-all active:scale-95 group"
+            className="w-full h-12 text-md font-bold bg-primary hover:bg-primary/90 rounded-xl"
           >
             {isInitializing ? (
-              <><LoaderIcon className="mr-2 size-5 animate-spin" /> Initializing...</>
+              <><LoaderIcon className="mr-2 size-4 animate-spin" /> Initializing...</>
             ) : (
-              <><Play className="mr-2 size-5 fill-current group-hover:translate-x-1 transition-transform" /> Enter Secure Interview</>
+              "Enter Secure Session"
             )}
           </Button>
 
-          {/* Hidden video element for local stream capture */}
           <video
             ref={videoRef}
-            className="opacity-0 pointer-events-none absolute -z-10"
+            className="hidden"
             muted
             playsInline
           />
@@ -258,71 +307,50 @@ export const ProctoringWrapper = ({ children, durationMinutes = 30 }: Props) => 
 
   return (
     <div className="relative w-full h-screen bg-black overflow-hidden flex flex-col">
-      {/* Proctoring HUD */}
-      <div className="absolute top-0 left-0 w-full z-[100] flex items-center justify-between p-6 bg-gradient-to-b from-black/90 to-transparent pointer-events-none">
-        <div className="flex items-center gap-3 bg-black/60 backdrop-blur-xl px-5 py-2.5 rounded-2xl border border-white/10 shadow-2xl">
-          <div className="size-2 rounded-full bg-red-500 animate-pulse shadow-[0_0_10px_rgba(239,68,68,0.8)]" />
-          <span className="text-[11px] font-black text-white/90 uppercase tracking-[0.2em]">Proctoring Active</span>
-        </div>
-
-        <div className="flex items-center gap-4">
-          {violations.length > 0 && (
-            <div className="bg-red-500/20 backdrop-blur-xl px-5 py-2.5 rounded-2xl border border-red-500/50 text-red-500 text-[11px] font-black uppercase tracking-[0.1em] flex items-center gap-3 shadow-2xl animate-in zoom-in">
-              <AlertTriangle className="size-4" />
-              {violations.length} Violation{violations.length > 1 ? "s" : ""}
-            </div>
-          )}
-          <div className={`backdrop-blur-xl px-5 py-2.5 rounded-2xl border border-white/10 text-[11px] font-black uppercase tracking-[0.1em] shadow-2xl ${timeLeft < 300 ? 'text-red-400 bg-red-500/10' : 'text-white/90 bg-black/60'}`}>
-            Time Remaining: {formatTime(timeLeft)}
+      {/* Proctoring HUD - Relocated to avoid covering chat/controls */}
+      <div className="absolute bottom-6 left-6 z-[100] flex flex-col gap-3 pointer-events-none">
+        {violations.length > 0 && (
+          <div className="bg-red-500/20 backdrop-blur-xl px-5 py-2.5 rounded-2xl border border-red-500/50 text-red-500 text-[11px] font-black uppercase tracking-[0.1em] flex items-center gap-3 shadow-2xl animate-in slide-in-from-left">
+            <AlertTriangle className="size-4" />
+            {violations.length} Violation{violations.length > 1 ? "s" : ""}
           </div>
+        )}
+        <div className={`backdrop-blur-xl px-5 py-2.5 rounded-2xl border border-white/10 text-[11px] font-black uppercase tracking-[0.1em] shadow-2xl flex items-center gap-3 animate-in slide-in-from-left ${timeLeft < 300 ? 'text-red-400 bg-red-500/10' : 'text-white/90 bg-black/60'}`}>
+          <div className={`size-2 rounded-full ${isFaceDetected ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.5)]'}`} />
+          Time Remaining: {formatTime(timeLeft)}
         </div>
+        
+        <button 
+          onClick={toggleCamera}
+          className="pointer-events-auto backdrop-blur-xl px-4 py-2.5 rounded-2xl border border-white/10 bg-black/60 hover:bg-white/5 transition-colors flex items-center gap-3 shadow-2xl group"
+        >
+          {isCameraPaused ? (
+            <>
+              <div className="size-2 rounded-full bg-blue-500 animate-pulse" />
+              <span className="text-[10px] font-black uppercase tracking-[0.1em] text-blue-400">Camera Released</span>
+              <VideoIcon className="size-4 text-blue-400" />
+            </>
+          ) : (
+            <>
+              <div className="size-2 rounded-full bg-green-500" />
+              <span className="text-[10px] font-black uppercase tracking-[0.1em] text-white/90">Camera Active</span>
+              <VideoOffIcon className="size-4 text-white/40 group-hover:text-red-400" />
+            </>
+          )}
+        </button>
       </div>
 
       <div className="flex-1 relative z-0">
         {children}
       </div>
 
-      {/* Candidate Face Monitor Overlay */}
-      <div className="absolute bottom-6 right-6 z-[100] group">
-        <div className="relative size-40 rounded-3xl overflow-hidden border-2 border-white/10 bg-black shadow-2xl transition-all group-hover:scale-105 group-hover:border-primary/50">
-          <video
-            ref={videoRef}
-            className="w-full h-full object-cover mirror transform -scale-x-100"
-            muted
-            playsInline
-          />
-          
-          {/* Scanning Line Animation */}
-          <div className="absolute top-0 left-0 w-full h-[2px] bg-primary/40 shadow-[0_0_10px_#3b82f6] animate-scan pointer-events-none" />
-          <style dangerouslySetInnerHTML={{ __html: `
-            @keyframes scan {
-              0% { top: 0; }
-              100% { top: 100%; }
-            }
-            .animate-scan {
-              animation: scan 3s linear infinite;
-            }
-          `}} />
-
-          {/* Status Badge */}
-          <div className="absolute bottom-2 left-2 right-2 flex justify-center">
-            <div className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest flex items-center gap-1.5 backdrop-blur-md border ${
-              isFaceDetected 
-                ? "bg-green-500/20 text-green-400 border-green-500/30" 
-                : "bg-red-500/20 text-red-400 border-red-500/30 animate-pulse"
-            }`}>
-              <div className={`size-1 rounded-full ${isFaceDetected ? "bg-green-400" : "bg-red-400"}`} />
-              {isFaceDetected ? "Face Detected" : "No Face Found"}
-            </div>
-          </div>
-          
-          {/* Viewport Corners */}
-          <div className="absolute top-2 left-2 size-2 border-t border-l border-white/40" />
-          <div className="absolute top-2 right-2 size-2 border-t border-r border-white/40" />
-          <div className="absolute bottom-2 left-2 size-2 border-b border-l border-white/40" />
-          <div className="absolute bottom-2 right-2 size-2 border-b border-r border-white/40" />
-        </div>
-      </div>
+      {/* Hidden detection video */}
+      <video
+        ref={videoRef}
+        className="opacity-0 pointer-events-none absolute -z-10"
+        muted
+        playsInline
+      />
     </div>
   );
 };

@@ -1,11 +1,9 @@
 import { z } from "zod";
 import { eq, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { db } from "@/db";
 import { analyzedResumes } from "@/db/schema";
 import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
-import { prepareInstructions, OPTIMIZATION_INSTRUCTIONS } from "../constants";
 
 export const resumesRouter = createTRPCRouter({
   saveAnalysis: protectedProcedure

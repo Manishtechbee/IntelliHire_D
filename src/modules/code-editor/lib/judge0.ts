@@ -1,4 +1,4 @@
-const JUDGE0_API = "https://judge0-extra-ce1.p.rapidapi.com/submissions?base64_encoded=false&wait=true";
+const JUDGE0_API = "https://ce.judge0.com/submissions?base64_encoded=true&wait=true";
 
 export const LANGUAGE_VERSIONS: Record<string, { language: string; version: string; id: number }> = {
   javascript: { language: "javascript", version: "18.15.0", id: 63 },
@@ -13,6 +13,25 @@ export interface ExecutionResult {
   success: boolean;
   output?: string;
   error?: string;
+}
+
+function encodeBase64(str: string): string {
+  try {
+    return btoa(unescape(encodeURIComponent(str)));
+  } catch (e) {
+    console.error("Base64 encoding failed", e);
+    return btoa(str);
+  }
+}
+
+function decodeBase64(str: string | null): string {
+  if (!str) return "";
+  try {
+    return decodeURIComponent(escape(atob(str)));
+  } catch (e) {
+    console.error("Base64 decoding failed", e);
+    return atob(str);
+  }
 }
 
 export async function executeCode(language: string, code: string): Promise<ExecutionResult> {
@@ -30,16 +49,20 @@ export async function executeCode(language: string, code: string): Promise<Execu
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-RapidAPI-Key": "d7f54ac382mshfe9ef0a63b04307p1009bejsn7fcd40e91331",
-        "X-RapidAPI-Host": "judge0-extra-ce1.p.rapidapi.com",
       },
       body: JSON.stringify({
-        source_code: code,
+        source_code: encodeBase64(code),
         language_id: languageConfig.id,
       }),
     });
 
     if (!response.ok) {
+      if (response.status === 429) {
+        return {
+          success: false,
+          error: "Rate limit reached on public Judge0 instance. Please wait a moment or try again later.",
+        };
+      }
       return {
         success: false,
         error: `HTTP error! status: ${response.status}`,
@@ -48,8 +71,9 @@ export async function executeCode(language: string, code: string): Promise<Execu
 
     const data = await response.json();
 
-    const output = data.stdout || "";
-    const stderr = data.stderr || data.compile_output || "";
+    // With base64_encoded=true, the output fields are also base64 encoded
+    const output = decodeBase64(data.stdout || "");
+    const stderr = decodeBase64(data.stderr || data.compile_output || "");
 
     if (stderr) {
       return {
@@ -63,10 +87,10 @@ export async function executeCode(language: string, code: string): Promise<Execu
       success: true,
       output: output || "No output",
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     return {
       success: false,
-      error: `Failed to execute code: ${error.message}`,
+      error: `Failed to execute code: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
 }

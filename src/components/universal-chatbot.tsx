@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
@@ -10,12 +10,8 @@ import {
   Volume2Icon, 
   VolumeXIcon,
   BotIcon,
-  NavigationIcon,
-  SparklesIcon,
   Loader2Icon,
-  Trash2Icon,
-  ZapIcon,
-  GlobeIcon
+  Trash2Icon
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +19,6 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { authClient } from "@/lib/auth-client";
-import { toast } from "sonner";
 
 interface Message {
   role: "assistant" | "user";
@@ -56,10 +51,6 @@ export const UniversalChatbot = () => {
   const pathname = usePathname();
   const { data: session } = authClient.useSession();
   
-  // Disable chatbot during interviews/calls
-  if (pathname?.includes("/meetings") || pathname?.includes("/call")) {
-    return null;
-  }
   const [isOpen, setIsOpen] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [inputValue, setInputValue] = useState("");
@@ -70,6 +61,9 @@ export const UniversalChatbot = () => {
   
   const scrollRef = useRef<HTMLDivElement>(null);
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+
+  // Disable chatbot during interviews/calls
+  const isDisabled = pathname?.includes("/meetings") || pathname?.includes("/call");
 
   // Load voices for TTS
   useEffect(() => {
@@ -82,43 +76,7 @@ export const UniversalChatbot = () => {
     }
   }, []);
 
-  // Load messages from localStorage on mount
-  useEffect(() => {
-    const savedMessages = localStorage.getItem("intellibot_messages");
-    if (savedMessages) {
-      try {
-        setMessages(JSON.parse(savedMessages));
-      } catch (e) {
-        console.error("Failed to load messages", e);
-      }
-    }
-  }, []);
-
-  // Save messages to localStorage
-  useEffect(() => {
-    if (messages.length > 0) {
-      localStorage.setItem("intellibot_messages", JSON.stringify(messages));
-    }
-  }, [messages]);
-
-  // Handle automatic activation and greeting
-  useEffect(() => {
-    if (session?.user && !sessionStorage.getItem("intellibot_greeted")) {
-      const userName = session.user.name || "there";
-      const greeting = `Hello ${userName}! I'm IntelliBot. I've been upgraded with a voice waveform and faster navigation. How can I assist you today?`;
-      
-      setIsOpen(true);
-      setMessages(prev => {
-        if (prev.some(m => m.content === greeting)) return prev;
-        return [...prev, { role: "assistant", content: greeting }];
-      });
-      
-      setTimeout(() => speak(greeting), 1500);
-      sessionStorage.setItem("intellibot_greeted", "true");
-    }
-  }, [session]);
-
-  const speak = (text: string) => {
+  const speak = useCallback((text: string) => {
     if (isMuted || !window.speechSynthesis) return;
     
     window.speechSynthesis.cancel();
@@ -140,7 +98,76 @@ export const UniversalChatbot = () => {
     utterance.onerror = () => setBotSpeaking(false);
 
     window.speechSynthesis.speak(utterance);
-  };
+  }, [isMuted]);
+
+  // Load messages from localStorage on mount
+  useEffect(() => {
+    const savedMessages = localStorage.getItem("intellibot_messages");
+    if (savedMessages) {
+      try {
+        setMessages(JSON.parse(savedMessages));
+      } catch (e) {
+        console.error("Failed to load messages", e);
+      }
+    }
+  }, []);
+
+  // Save messages to localStorage
+  useEffect(() => {
+    if (messages.length > 0) {
+      localStorage.setItem("intellibot_messages", JSON.stringify(messages));
+    }
+  }, [messages]);
+
+  // Voice Activation
+  useEffect(() => {
+    const win = window as unknown as { 
+      SpeechRecognition: new () => SpeechRecognition; 
+      webkitSpeechRecognition: new () => SpeechRecognition; 
+    };
+    const SpeechRecognition = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = "en-US";
+
+    recognition.onresult = (event: SpeechRecognitionEvent) => {
+      const transcript = event.results[event.results.length - 1][0].transcript.toLowerCase();
+      if (transcript.includes("activate bot") || transcript.includes("hello bot")) {
+        setIsOpen(true);
+        speak("I'm here! How can I assist you today?");
+      }
+    };
+
+    try {
+      recognition.start();
+    } catch (e) {
+      console.error("Speech recognition already started", e);
+    }
+
+    return () => {
+      try { recognition.stop(); } catch { }
+    };
+  }, [speak]);
+
+  // Handle automatic activation and greeting
+  useEffect(() => {
+    if (session?.user && !sessionStorage.getItem("intellibot_greeted")) {
+      const userName = session.user.name || "there";
+      const greeting = `Hello ${userName}! I'm IntelliBot. You can say 'Activate Bot' to call me anytime. How can I assist you today?`;
+      
+      setIsOpen(true);
+      setMessages(prev => {
+        if (prev.some(m => m.content === greeting)) return prev;
+        return [...prev, { role: "assistant", content: greeting }];
+      });
+      
+      setTimeout(() => speak(greeting), 1500);
+      sessionStorage.setItem("intellibot_greeted", "true");
+    }
+  }, [session, speak]);
 
   const toggleMute = () => {
     const newMuted = !isMuted;
@@ -164,20 +191,26 @@ export const UniversalChatbot = () => {
     const newMessages: Message[] = [...messages, { role: "user", content: userMessage }];
     setMessages(newMessages);
     setInputValue("");
-    setIsLoading(true);
+    const user = session?.user as { role?: string; name?: string | null } | undefined;
+    const role = user?.role || "participant";
 
     try {
-      // @ts-ignore
+      // @ts-expect-error - puter is global
       if (!window.puter) throw new Error("Puter AI missing");
 
-      // @ts-ignore
+      // @ts-expect-error - puter is global
       const response = await window.puter.ai.chat(
         [
           { role: "system", content: `
-            You are IntelliBot. Help users navigate and answer questions.
-            Current user: ${session?.user?.name || 'Guest'}.
-            Available paths: / (Home Page), /resume-analyzer, /resume-analyzer/upload, /mock-interview, /code-editor.
-            To navigate, start your response with "NAVIGATE:path".
+            You are IntelliBot, a highly professional AI assistant.
+            Help users navigate and answer questions.
+            Current user: ${user?.name || 'Guest'} (${role}).
+            Available modules: / (Home), ${role === "recruiter" ? "/interviews (Dashboard/Interviews)" : "/meetings (Dashboard/Mock Interviews)"}, /resume-analyzer (Resume Analysis), /code-editor (Coding Lab).
+            
+            STRICT NAVIGATION RULE:
+            - ONLY navigate if the user explicitly asks to go somewhere or see a specific feature.
+            - To navigate, start your response with "NAVIGATE:path".
+            - Do NOT include "NAVIGATE:" in your regular conversational response if you aren't actually switching pages.
           `},
           ...newMessages.slice(-10)
         ],
@@ -193,8 +226,8 @@ export const UniversalChatbot = () => {
         const path = navigateMatch[1];
         setTimeout(() => {
           router.push(path);
-          setTimeout(() => setIsNavigating(false), 1000);
-        }, 1500);
+          setTimeout(() => setIsNavigating(false), 2000);
+        }, 2000);
       }
 
       speak(botContent);
@@ -206,36 +239,79 @@ export const UniversalChatbot = () => {
     }
   };
 
+  if (isDisabled) return null;
+
   return (
     <>
-      {/* Navigation Portal Overlay */}
+      {/* Professional Navigation Portal Overlay */}
       <AnimatePresence>
         {isNavigating && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[1000000] bg-black/90 backdrop-blur-2xl flex flex-col items-center justify-center"
+            className="fixed inset-0 z-[1000000] bg-zinc-950/90 backdrop-blur-3xl flex flex-col items-center justify-center"
           >
-            <motion.div
-              animate={{ 
-                scale: [1, 1.2, 1],
-                rotate: [0, 360],
-                opacity: [0.5, 1, 0.5]
-              }}
-              transition={{ repeat: Infinity, duration: 2 }}
-              className="relative"
-            >
-              <div className="absolute inset-0 bg-primary blur-3xl opacity-50 rounded-full" />
-              <GlobeIcon className="size-24 text-primary relative z-10" />
-            </motion.div>
-            <motion.h2 
-              initial={{ y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              className="mt-8 text-2xl font-black tracking-tighter text-white uppercase italic"
-            >
-              Transitioning to new dimension...
-            </motion.h2>
+            <div className="relative flex flex-col items-center">
+              {/* Cinematic Glow */}
+              <motion.div
+                animate={{ 
+                  scale: [1, 1.5, 1],
+                  opacity: [0.3, 0.6, 0.3]
+                }}
+                transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }}
+                className="absolute inset-0 bg-primary/20 blur-[120px] rounded-full"
+              />
+              
+              <div className="relative size-32 mb-12">
+                {/* Rotating Rings */}
+                <motion.div
+                  animate={{ rotate: 360 }}
+                  transition={{ repeat: Infinity, duration: 8, ease: "linear" }}
+                  className="absolute inset-0 border-t-2 border-primary/40 rounded-full"
+                />
+                <motion.div
+                  animate={{ rotate: -360 }}
+                  transition={{ repeat: Infinity, duration: 12, ease: "linear" }}
+                  className="absolute inset-4 border-b-2 border-primary/20 rounded-full"
+                />
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <motion.div
+                    animate={{ scale: [1, 1.1, 1] }}
+                    transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
+                  >
+                    <BotIcon className="size-12 text-primary" />
+                  </motion.div>
+                </div>
+              </div>
+
+              <div className="text-center space-y-4">
+                <motion.h2 
+                  initial={{ y: 20, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  className="text-2xl font-bold tracking-tighter text-white"
+                >
+                  Synthesizing Environment
+                </motion.h2>
+                <motion.p
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.2 }}
+                  className="text-[10px] font-black uppercase tracking-[0.5em] text-primary/60"
+                >
+                  Neural Link Established
+                </motion.p>
+              </div>
+
+              {/* Progress Bar */}
+              <div className="mt-12 w-64 h-[1px] bg-white/5 relative overflow-hidden">
+                <motion.div
+                  animate={{ x: ["-100%", "100%"] }}
+                  transition={{ repeat: Infinity, duration: 1.5, ease: "easeInOut" }}
+                  className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-primary to-transparent"
+                />
+              </div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -399,3 +475,24 @@ export const UniversalChatbot = () => {
     </>
   );
 };
+// --- TYPES FOR LINTING ---
+interface SpeechRecognition extends EventTarget {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: (event: SpeechRecognitionEvent) => void;
+  start: () => void;
+  stop: () => void;
+}
+
+interface SpeechRecognitionEvent {
+  results: {
+    [key: number]: {
+      [key: number]: {
+        transcript: string;
+      };
+      length: number;
+    };
+    length: number;
+  };
+}
