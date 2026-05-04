@@ -6,10 +6,16 @@ import { useRouter } from "next/navigation";
 
 interface WaitingRoomProps {
   meetingName: string;
+  hostJoined?: boolean;
 }
 
-export const WaitingRoom = ({ meetingName }: WaitingRoomProps) => {
+export const WaitingRoom = ({ meetingName, hostJoined = false }: WaitingRoomProps) => {
   const router = useRouter();
+
+  const title = hostJoined ? "Waiting for Admission" : "Waiting for Host";
+  const description = hostJoined 
+    ? "The host has joined. Please wait while they review your proctoring status to permit your entry."
+    : "The host has not joined the session yet. Please stay on this page; the interview will begin as soon as they arrive.";
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-[#0A0C10] text-white p-6 text-center">
@@ -20,10 +26,10 @@ export const WaitingRoom = ({ meetingName }: WaitingRoomProps) => {
         </div>
       </div>
 
-      <h1 className="text-3xl font-black mb-4 tracking-tight">Waiting for Host</h1>
+      <h1 className="text-3xl font-black mb-4 tracking-tight">{title}</h1>
       <p className="text-white/60 max-w-md mb-8 leading-relaxed">
         You have successfully joined the secure session for <span className="text-white font-bold italic">&quot;{meetingName}&quot;</span>.
-        Please wait here. The recruiter will permit your entry shortly.
+        {description}
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-lg mb-10">

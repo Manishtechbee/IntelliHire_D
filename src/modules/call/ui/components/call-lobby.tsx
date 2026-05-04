@@ -70,6 +70,8 @@ export const CallLobby = ({ isHost, onJoin }: Props) => {
     }
   }, [role, call]);
 
+  console.log("[CallLobby] Render:", { isHost, role, hasBrowserMediaPermission });
+
   return (
     <div className="flex flex-col items-center justify-center h-full bg-radial from-sidebar-accent to-sidebar">
       <div className="py-4 px-8 flex flex-1 items-center justify-center">
@@ -90,9 +92,9 @@ export const CallLobby = ({ isHost, onJoin }: Props) => {
             <ToggleVideoPreviewButton />
           </div>
           <div className="flex flex-col gap-y-4 w-full">
-            {!hasBrowserMediaPermission && role !== "recruiter" && (
+            {!hasBrowserMediaPermission && (
               <p className="text-[10px] text-red-500 font-medium text-center bg-red-50 p-2 rounded border border-red-100">
-                Camera and microphone access are required for candidates.
+                Camera and microphone access are required to proceed.
               </p>
             )}
             <div className="flex gap-x-2 justify-between w-full">
@@ -103,7 +105,7 @@ export const CallLobby = ({ isHost, onJoin }: Props) => {
               </Button>
               <Button
                 onClick={onJoin}
-                disabled={!hasBrowserMediaPermission && role !== "recruiter"}
+                disabled={!hasBrowserMediaPermission}
                 className="gap-x-2"
               >
                 <LogInIcon className="size-4" />

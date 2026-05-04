@@ -27,6 +27,7 @@ interface Props {
   userId: string;
   userName: string;
   userImage: string;
+  participantAdmitted?: boolean;
   onJoined?: () => void;
 };
 
@@ -39,6 +40,7 @@ export const CallConnect = ({
   userId,
   userName,
   userImage,
+  participantAdmitted,
   onJoined,
 }: Props) => {
   const trpc = useTRPC();
@@ -51,13 +53,14 @@ export const CallConnect = ({
 
   useEffect(() => {
     let _chatClient: StreamChat;
+    let _videoClient: StreamVideoClient;
 
     const initClients = async () => {
       const apiKey = process.env.NEXT_PUBLIC_STREAM_VIDEO_API_KEY!;
       const token = await generateToken();
 
-      // Initialize Video Client
-      const _videoClient = new StreamVideoClient({
+      // Initialize Video Client using getOrCreateInstance
+      _videoClient = StreamVideoClient.getOrCreateInstance({
         apiKey,
         user: { id: userId, name: userName, image: userImage },
         token,
@@ -66,10 +69,14 @@ export const CallConnect = ({
 
       // Initialize Chat Client
       _chatClient = StreamChat.getInstance(apiKey);
-      await _chatClient.connectUser(
-        { id: userId, name: userName, image: userImage },
-        token
-      );
+      
+      // Only connect if not already connected to avoid "Consecutive calls to connectUser"
+      if (!_chatClient.userID) {
+        await _chatClient.connectUser(
+          { id: userId, name: userName, image: userImage },
+          token
+        );
+      }
       setChatClient(_chatClient);
 
       const _channel = _chatClient.channel("messaging", meetingId);
@@ -80,13 +87,19 @@ export const CallConnect = ({
     initClients();
 
     return () => {
-      if (client) client.disconnectUser();
-      if (_chatClient) _chatClient.disconnectUser();
-      setClient(undefined);
-      setChatClient(undefined);
-      setChannel(undefined);
+      // Don't set state to undefined in cleanup if it might trigger unnecessary re-renders
+      // but ensure connections are closed if the component truly unmounts
+      const cleanup = async () => {
+        if (_videoClient) {
+          await _videoClient.disconnectUser();
+        }
+        if (_chatClient) {
+          await _chatClient.disconnectUser();
+        }
+      };
+      cleanup();
     };
-  }, [userId, userName, userImage, meetingId, client, generateToken]);
+  }, [userId, userName, userImage, meetingId, generateToken]);
 
   const [call, setCall] = useState<Call>();
   useEffect(() => {
@@ -122,6 +135,7 @@ export const CallConnect = ({
           sharedStream={sharedStream}
           chatClient={chatClient} 
           channel={channel} 
+          participantAdmitted={participantAdmitted}
           onJoined={onJoined} 
         />
       </StreamCall>

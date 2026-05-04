@@ -24,6 +24,7 @@ import { jsPDF } from "jspdf";
 import { useState } from "react";
 
 import { useTRPC } from "@/trpc/client";
+import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -120,6 +121,8 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
   const { data: resume } = useSuspenseQuery(trpc.resumes.getOne.queryOptions({ id }));
   const [isOptimizing, setIsOptimizing] = useState(false);
 
+  const { data: session } = authClient.useSession();
+
   const handleImproveResume = async () => {
     if (!resume) return;
     
@@ -143,7 +146,6 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
         }
       ];
 
-      // Only add image if it exists
       if (resume.imageBase64) {
         content.push({
           type: "image_url",
@@ -164,8 +166,6 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
         { model: 'gpt-4o-mini' }
       );
 
-      console.log("Puter AI Response:", response);
-
       if (!response || !response.message || !response.message.content) {
         throw new Error("Failed to get a valid response from Puter AI.");
       }
@@ -181,24 +181,64 @@ export const ResumeDetailView = ({ id }: { id: string }) => {
         throw new Error("AI returned an empty response.");
       }
 
-      // Generate PDF
+      // --- CLEAN MARKDOWN AND FORMAT ---
+      // Remove markdown bold (**), italic (*), headers (###), and list markers (-)
+      const cleanText = optimizedText
+        .replace(/\*\*/g, "")
+        .replace(/\*/g, "")
+        .replace(/###\s/g, "")
+        .replace(/^-\s/gm, "• ");
+
+      // Generate PDF with professional styling
       const doc = new jsPDF();
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const margin = 20;
+      const contentWidth = pageWidth - (margin * 2);
+
+      // --- HEADER ---
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(22);
+      const name = session?.user?.name || "Candidate Name";
+      doc.text(name.toUpperCase(), margin, 25);
       
-      const splitText = doc.splitTextToSize(optimizedText, 180);
-      let y = 20;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(12);
+      doc.setTextColor(100);
+      doc.text(resume.jobTitle.toUpperCase(), margin, 33);
+      
+      doc.setDrawColor(200);
+      doc.line(margin, 38, pageWidth - margin, 38);
+
+      // --- CONTENT ---
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(0);
+      doc.setFontSize(9.5); // Slightly smaller to fit on one page
+      
+      const splitText = doc.splitTextToSize(cleanText, contentWidth);
+      let y = 48;
       
       splitText.forEach((line: string) => {
+        // If we hit the bottom of the page, reduce font size slightly or just stop to keep it 1 page
+        // A4 height is approx 297mm
         if (y > 280) {
-          doc.addPage();
-          y = 20;
+          return; // Stop rendering to keep it on one page as requested
         }
-        doc.text(line, 15, y);
-        y += 6;
+        
+        // Detection for headers (all caps or certain keywords) to make them bold
+        const isHeader = /^[A-Z\s]{4,}|EXPERIENCE|EDUCATION|SKILLS|PROJECTS|SUMMARY/.test(line.trim());
+        
+        if (isHeader) {
+          doc.setFont("helvetica", "bold");
+          y += 2; // Extra spacing before headers
+        } else {
+          doc.setFont("helvetica", "normal");
+        }
+        
+        doc.text(line, margin, y);
+        y += 5.5; // Tighter line height
       });
 
-      doc.save(`Optimized_Resume_${id}.pdf`);
+      doc.save(`${name.replace(/\s+/g, '_')}_Optimized_Resume.pdf`);
       toast.success("Resume optimized and downloaded!", { id: toastId });
     } catch (err: unknown) {
       console.error("Puter Optimization Error:", err);

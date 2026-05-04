@@ -37,15 +37,9 @@ export const DashboardNavbar = () => {
   return (
     <>
       <DashboardCommand open={commandOpen} setOpen={setCommandOpen} />
-      <nav className={cn(
-        "flex px-4 gap-x-2 items-center py-3 border-b",
-        isCodeEditor ? "bg-[#0A0C10] border-white/5 text-white" : "bg-background"
-      )}>
+      <nav className="flex px-4 gap-x-2 items-center py-3 border-b bg-background">
         <Button 
-          className={cn(
-            "size-9",
-            isCodeEditor && "bg-white/5 border-white/10 hover:bg-white/10 text-white"
-          )} 
+          className="size-9" 
           variant="outline" 
           onClick={toggleSidebar}
         >
@@ -57,29 +51,21 @@ export const DashboardNavbar = () => {
         
         {showSearch && (
           <Button
-            className={cn(
-              "h-9 w-[240px] justify-start font-normal text-muted-foreground hover:text-muted-foreground animate-in slide-in-from-left-2 duration-300",
-              isCodeEditor && "bg-white/5 border-white/10 hover:bg-white/10 text-white/70"
-            )}
+            className="h-9 w-[240px] justify-start font-normal text-muted-foreground hover:text-muted-foreground animate-in slide-in-from-left-2 duration-300"
             variant="outline"
             size="sm"
             onClick={() => setCommandOpen((open) => !open)}
           >
             <SearchIcon className="size-4" />
             Search
-            <kbd className={cn(
-              "ml-auto pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border px-1.5 font-mono text-[10px] font-medium",
-              isCodeEditor ? "bg-white/10 border-white/10 text-white/40" : "bg-muted text-muted-foreground"
-            )}>
+            <kbd className="ml-auto pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border px-1.5 font-mono text-[10px] font-medium bg-muted text-muted-foreground">
               <span className="text-xs">&#8984;</span>K
             </kbd>
           </Button>
         )}
 
         <div className="ml-auto flex items-center gap-2">
-          <ThemeToggle className={cn(
-            isCodeEditor && "bg-white/5 border-white/10 hover:bg-white/10 text-white"
-          )} />
+          <ThemeToggle />
         </div>
       </nav>
     </>

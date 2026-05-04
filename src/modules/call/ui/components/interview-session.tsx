@@ -35,7 +35,7 @@ interface Props {
   sharedStream?: MediaStream | null;
 }
 
-export const InterviewSession = ({ meetingId, meetingName, isHost, problemIds, sharedStream }: Props) => {
+export const InterviewSession = ({ meetingId, meetingName, isHost, problemIds, sharedStream, participantAdmitted }: Props) => {
   const trpc = useTRPC();
   const { data, isLoading: loadingProblems } = useQuery(
     trpc.meetings.getProblems.queryOptions({ ids: problemIds || "two-sum" })
@@ -352,7 +352,8 @@ export const InterviewSession = ({ meetingId, meetingName, isHost, problemIds, s
               meetingName={meetingName} 
               isHost={isHost} 
               sharedStream={sharedStream}
-              autoJoin={!isHost} // Candidates auto-join after admission
+              autoJoin={false}
+              participantAdmitted={participantAdmitted}
               onJoined={() => setHasJoined(true)} 
             />
           </div>

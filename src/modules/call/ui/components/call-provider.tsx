@@ -13,10 +13,11 @@ interface Props {
   isHost?: boolean;
   autoJoin?: boolean;
   sharedStream?: MediaStream | null;
+  participantAdmitted?: boolean;
   onJoined?: () => void;
 };
 
-export const CallProvider = ({ meetingId, meetingName, isHost = false, autoJoin = false, sharedStream, onJoined }: Props) => {
+export const CallProvider = ({ meetingId, meetingName, isHost = false, autoJoin = false, sharedStream, onJoined, participantAdmitted }: Props) => {
   const { data, isPending } = authClient.useSession();
 
   if (!data || isPending) {
@@ -36,6 +37,7 @@ export const CallProvider = ({ meetingId, meetingName, isHost = false, autoJoin 
       sharedStream={sharedStream}
       userId={data.user.id}
       userName={data.user.name}
+      participantAdmitted={participantAdmitted}
       userImage={
         data.user.image ??
         generateAvatarUri({ seed: data.user.name, variant: "initials" })

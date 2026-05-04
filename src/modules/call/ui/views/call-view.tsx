@@ -58,6 +58,32 @@ export const CallView = ({
   const isHost = !!session?.user?.id && meeting?.userId === session.user.id;
   const isScheduledTime = meeting?.scheduledAt ? new Date() >= new Date(meeting.scheduledAt) : true;
 
+  const resetMutation = useMutation(trpc.meetings.update.mutationOptions());
+  const resetAdmittance = () => {
+    resetMutation.mutate({ id: meetingId, participantAdmitted: false }, {
+      onSuccess: () => {
+        toast.success("Admittance reset. Refresh candidate window to test waiting room.");
+        queryClient.invalidateQueries(trpc.meetings.getOne.queryOptions({ id: meetingId }));
+      }
+    });
+  };
+
+  console.log("[CallView] ID Comparison:", {
+    currentUserId: session?.user?.id,
+    meetingCreatorId: meeting?.userId,
+    match: session?.user?.id === meeting?.userId,
+    userEmail: session?.user?.email,
+    meetingCreatorEmail: meeting?.userId // meeting doesn't have creator email, but we have userId
+  });
+
+  console.log("[CallView] Auth Check:", {
+    isHost,
+    participantAdmitted: meeting?.participantAdmitted,
+    meetingType: meeting?.type
+  });
+
+  const resetAdmitMutation = useMutation(trpc.meetings.update.mutationOptions());
+
   useEffect(() => {
     // Only auto-join/mark host joined for interviews if user is host
     if (meeting?.type === "interview" && meeting.userId === session?.user?.id && !meeting.hostJoined && isJoinIdle) {
@@ -117,8 +143,33 @@ export const CallView = ({
   }
 
   // --- INTERVIEW LOGIC ---
+
   return (
     <div className="flex flex-col h-screen overflow-hidden">
+      {/* DEV DEBUG BAR - Visible only in localhost */}
+      {process.env.NODE_ENV === "development" && (
+        <div className="bg-zinc-900 text-[10px] text-zinc-500 p-1.5 flex gap-6 justify-center items-center font-mono border-b border-white/5 shrink-0">
+          <div className="flex items-center gap-2">
+            <span className="opacity-50">ROLE:</span>
+            <span className={isHost ? "text-blue-400 font-bold" : "text-green-400 font-bold"}>
+              {isHost ? "RECRUITER (HOST)" : "CANDIDATE"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="opacity-50">DB_ADMITTED:</span>
+            <span className={meeting.participantAdmitted ? "text-red-400" : "text-zinc-300"}>
+              {meeting.participantAdmitted ? "TRUE" : "FALSE"}
+            </span>
+          </div>
+          <button 
+            onClick={resetAdmittance}
+            className="bg-white/5 hover:bg-white/10 px-2 py-0.5 rounded border border-white/10 text-zinc-300 transition-colors"
+          >
+            RESET_ADMISSION_STATE
+          </button>
+        </div>
+      )}
+
       {isHost && !meeting.participantAdmitted && (
         <div className="bg-primary/10 border-b border-primary/20 p-4 flex items-center justify-between animate-in slide-in-from-top">
           <div className="flex items-center gap-3">

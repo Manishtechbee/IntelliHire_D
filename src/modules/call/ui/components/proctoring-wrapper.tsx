@@ -308,6 +308,7 @@ export const ProctoringWrapper = ({ children, durationMinutes = 30, onStreamAcqu
   return (
     <div className="relative w-full h-screen bg-black overflow-hidden flex flex-col">
       {/* Proctoring HUD - Relocated to avoid covering chat/controls */}
+      {/* Proctoring HUD - Full Screen Toggle */}
       <div className="absolute bottom-6 left-6 z-[100] flex flex-col gap-3 pointer-events-none">
         {violations.length > 0 && (
           <div className="bg-red-500/20 backdrop-blur-xl px-5 py-2.5 rounded-2xl border border-red-500/50 text-red-500 text-[11px] font-black uppercase tracking-[0.1em] flex items-center gap-3 shadow-2xl animate-in slide-in-from-left">
@@ -321,22 +322,25 @@ export const ProctoringWrapper = ({ children, durationMinutes = 30, onStreamAcqu
         </div>
         
         <button 
-          onClick={toggleCamera}
+          onClick={async () => {
+            try {
+              if (!document.fullscreenElement) {
+                await document.documentElement.requestFullscreen();
+                toast.success("Full-screen mode enabled");
+              } else {
+                toast.info("You are already in full-screen mode");
+              }
+            } catch (err) {
+              toast.error("Fullscreen request failed");
+            }
+          }}
           className="pointer-events-auto backdrop-blur-xl px-4 py-2.5 rounded-2xl border border-white/10 bg-black/60 hover:bg-white/5 transition-colors flex items-center gap-3 shadow-2xl group"
         >
-          {isCameraPaused ? (
-            <>
-              <div className="size-2 rounded-full bg-blue-500 animate-pulse" />
-              <span className="text-[10px] font-black uppercase tracking-[0.1em] text-blue-400">Camera Released</span>
-              <VideoIcon className="size-4 text-blue-400" />
-            </>
-          ) : (
-            <>
-              <div className="size-2 rounded-full bg-green-500" />
-              <span className="text-[10px] font-black uppercase tracking-[0.1em] text-white/90">Camera Active</span>
-              <VideoOffIcon className="size-4 text-white/40 group-hover:text-red-400" />
-            </>
-          )}
+          <div className={`size-2 rounded-full ${document.fullscreenElement ? 'bg-green-500' : 'bg-blue-500 animate-pulse'}`} />
+          <span className="text-[10px] font-black uppercase tracking-[0.1em] text-white/90">
+            {document.fullscreenElement ? "Full Screen Active" : "Go Full Screen"}
+          </span>
+          <VideoIcon className="size-4 text-white/40 group-hover:text-primary" />
         </button>
       </div>
 

@@ -97,9 +97,18 @@ export const HomeView = () => {
         </div>
         <div className="flex items-center gap-3">
           {session ? (
-            <Button variant="ghost" asChild className="hidden md:inline-flex hover:bg-white/5 rounded-full px-6">
-              <Link href={role === "recruiter" ? "/interviews" : "/meetings"}>Dashboard</Link>
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" asChild className="hidden md:inline-flex hover:bg-white/5 rounded-full px-6">
+                <Link href={role === "recruiter" ? "/interviews" : "/meetings"}>Dashboard</Link>
+              </Button>
+              <Button 
+                variant="outline" 
+                onClick={() => authClient.signOut()} 
+                className="rounded-full px-6 border-white/10 bg-white/5 hover:bg-white/10 text-white"
+              >
+                Logout
+              </Button>
+            </div>
           ) : (
             <>
               <Button variant="ghost" asChild className="hidden md:inline-flex hover:bg-white/5 rounded-full px-6">

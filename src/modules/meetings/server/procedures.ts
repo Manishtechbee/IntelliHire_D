@@ -159,11 +159,26 @@ export const meetingsRouter = createTRPCRouter({
         throw new TRPCError({ code: "FORBIDDEN", message: "Only the host can complete the meeting" });
       }
 
+      // 3. Attempt to fetch recording URL immediately after completion
+      let recordingUrl: string | null = null;
+      try {
+        const call = streamVideo.video.call("default", meeting.id);
+        const response = await call.listRecordings();
+        if (response.recordings && response.recordings.length > 0) {
+          recordingUrl = response.recordings[0].url;
+        }
+      } catch (e) {
+        console.warn("[complete] Failed to fetch recording URL during completion:", e);
+      }
+
       const [updatedMeeting] = await db
         .update(meetings)
         .set({
           status: "completed",
           endedAt: new Date(),
+          participantAdmitted: false,
+          hostJoined: false,
+          recordingUrl: recordingUrl,
         })
         .where(eq(meetings.id, input.id))
         .returning();
