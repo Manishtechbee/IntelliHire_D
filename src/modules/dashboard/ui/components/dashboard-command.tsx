@@ -52,7 +52,7 @@ export const DashboardCommand = ({ open, setOpen }: Props) => {
               No meetings found
             </span>
           </CommandEmpty>
-          {meetings.data?.items.map((meeting) => (
+          {meetings.data?.items?.map((meeting: any) => (
             <CommandItem
               onSelect={() => {
                 router.push(`/meetings/${meeting.id}`);
@@ -70,7 +70,7 @@ export const DashboardCommand = ({ open, setOpen }: Props) => {
               No agents found
             </span>
           </CommandEmpty>
-          {agents.data?.items.map((agent) => (
+          {agents.data?.items?.map((agent: any) => (
             <CommandItem
               onSelect={() => {
                 router.push(`/agents/${agent.id}`);

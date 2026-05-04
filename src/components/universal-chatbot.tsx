@@ -105,7 +105,10 @@ export const UniversalChatbot = () => {
     const savedMessages = localStorage.getItem("intellibot_messages");
     if (savedMessages) {
       try {
-        setMessages(JSON.parse(savedMessages));
+        const parsed = JSON.parse(savedMessages);
+        if (Array.isArray(parsed)) {
+          setMessages(parsed);
+        }
       } catch (e) {
         console.error("Failed to load messages", e);
       }
@@ -377,7 +380,7 @@ export const UniversalChatbot = () => {
                 <CardContent className="flex-1 overflow-hidden p-0">
                   <ScrollArea className="h-full px-4 py-4">
                     <div className="space-y-4">
-                      {messages.map((msg, idx) => (
+                      {messages?.map((msg, idx) => (
                         <div 
                           key={idx} 
                           className={cn(
